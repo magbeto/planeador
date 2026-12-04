@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTIPO · Motor de proyección del planeador</title>
+<style>
+  :root { --acento: #2f6fdf; --texto: #1d2330; --suave: #5d6577; --linea: #e3e6ec; --fondo: #fafbfc; --bien: #1f7a4a; --mal: #b3261e; --cambio: #fff4d6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--texto); background: var(--fondo); }
+  main { max-width: 1240px; margin: 0 auto; padding: 28px 24px 80px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 32px 0 10px; }
+  h3 { font-size: 15px; margin: 18px 0 6px; }
+  .aviso { display: inline-block; background: #fde8e6; color: var(--mal); font-weight: 600; font-size: 12px; padding: 2px 8px; border-radius: 4px; letter-spacing: .03em; }
+  .intro { background: #fff; border: 1px solid var(--linea); border-radius: 8px; padding: 14px 18px; margin-top: 14px; }
+  .intro p { margin: 6px 0; }
+  .suave { color: var(--suave); }
+  .panel { background: #fff; border: 1px solid var(--linea); border-radius: 8px; padding: 14px 18px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th, td { border-bottom: 1px solid var(--linea); padding: 5px 8px; text-align: left; white-space: nowrap; }
+  th { font-weight: 600; color: var(--suave); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.cambio td { background: var(--cambio); }
+  tr.interrupcion td:first-child, tr.interrupcion td:nth-child(2) { font-weight: 600; }
+  .ok { color: var(--bien); font-weight: 600; }
+  .ko { color: var(--mal); font-weight: 600; }
+  .grupo { border-left: 2px solid var(--linea); }
+  button { font: inherit; font-size: 14px; padding: 6px 12px; border: 1px solid var(--acento); background: #fff; color: var(--acento); border-radius: 6px; cursor: pointer; }
+  button:hover { background: #eef3fd; }
+  button.primario { background: var(--acento); color: #fff; }
+  button:disabled, button.primario:disabled { opacity: .4; cursor: default; background: #fff; color: var(--acento); }
+  select, input { font: inherit; font-size: 14px; padding: 5px 6px; border: 1px solid #c9ced8; border-radius: 6px; }
+  input[type=number] { width: 64px; }
+  .fila { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+  .fila label { color: var(--suave); font-size: 13px; }
+  .acciones { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .acciones .panel h3 { margin-top: 0; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--linea); }
+  .tabs button { border: 1px solid var(--linea); border-bottom: none; border-radius: 6px 6px 0 0; color: var(--suave); }
+  .tabs button.activa { color: var(--texto); background: #fff; border-color: var(--acento); font-weight: 600; }
+  .recorrido { background: #fff; border: 1px solid var(--linea); border-top: none; padding: 14px 18px; border-radius: 0 0 8px 8px; }
+  .pasos { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; margin-top: 10px; }
+  .pasos button.hecho { border-color: var(--linea); color: var(--suave); }
+  .pasos button.hecho::before { content: "✓ "; color: var(--bien); }
+  .mira { background: #f2f6ff; border-left: 3px solid var(--acento); padding: 8px 12px; margin-top: 10px; }
+  .cambios li { margin: 3px 0; }
+  .ultimo { background: var(--cambio); border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
+  .error { background: #fde8e6; color: var(--mal); border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
+  .cal { overflow-x: auto; }
+  .cal table { width: auto; }
+  .cal td, .cal th { text-align: center; padding: 3px 4px; font-size: 12px; min-width: 50px; }
+  .cal td.libre { background: #f0f1f4; color: #a0a6b3; }
+  .cal td .seg { display: block; border-radius: 3px; padding: 1px 3px; margin: 1px 0; background: #e6eefc; }
+  .cal td .seg.int { background: #ffd9a8; }
+  .cal td .seg.mov { outline: 2px solid #e0a100; }
+  .cal td .sobra { color: var(--suave); font-size: 11px; }
+  .difs li { margin: 2px 0; }
+  @media (max-width: 900px) { .acciones { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <span class="aviso">PROTOTIPO DESECHABLE</span>
+  <h1>Motor de proyección: ¿reproduce el plan de Feature Clone y la proyección de la tarea 24?</h1>
+  <div class="intro">
+    <p><b>La pregunta.</b> ¿Un motor de cálculo sencillo, con las reglas acordadas en el mapa, calcula las mismas fechas de inicio, fin y <b>Horas sobrantes</b> que espera Roberto para el <b>Plan</b> de Feature Clone y para la <b>Proyección</b> con la <b>Interrupción</b> de la tarea 24?</p>
+    <p><b>Las reglas que aplica el motor.</b> 6 horas disponibles por día laborable (lunes a viernes, menos los feriados 25/12/26 y 01/01/27). Cada <b>Responsable</b> trabaja sus tareas una tras otra en el orden de la <b>Prioridad</b>, desde el <b>Kick-off</b> (07/12/26). Si una tarea termina y sobran horas ese día, la siguiente empieza ese mismo día. Una <b>Interrupción</b> tiene fecha fija: ocupa sus horas ese día y empuja solo las tareas posteriores de su responsable; si cae a mitad de una tarea, esa tarea se pausa y continúa después.</p>
+    <p class="suave"><b>Supuestos provisionales</b> (los deciden otros tickets del mapa): el <b>Reparto equitativo</b> corta la lista en bloques contiguos lo más cercanos posible a la misma cantidad de horas por participante; si una interrupción pide más horas de las que quedan ese día, sigue al día laborable siguiente; una tarea reasignada entra en la cola del nuevo responsable según su número de prioridad.</p>
+  </div>
+
+  <h2>Recorridos guiados</h2>
+  <div class="tabs" id="tabs"></div>
+  <div class="recorrido" id="recorrido"></div>
+
+  <h2>Estado actual</h2>
+  <div id="ultimo"></div>
+  <div class="panel">
+    <h3 style="margin-top:0">Cambios en la proyección</h3>
+    <div id="cambios"></div>
+    <div class="fila">
+      <button class="primario" id="btnAceptar">Aceptar la proyección</button>
+      <button id="btnDescartar">Descartar los cambios</button>
+      <button id="btnReiniciar">Volver al plan de la hoja</button>
+      <span class="suave" id="lineaBase"></span>
+    </div>
+  </div>
+
+  <h3>Fechas por tarea</h3>
+  <div class="panel" style="overflow-x:auto"><div id="tabla"></div></div>
+
+  <h3>Comparación con la hoja de Roberto</h3>
+  <div class="panel" id="comparacion"></div>
+
+  <h3>Día por día (proyección)</h3>
+  <div class="panel cal" id="calendario"></div>
+
+  <h2>Juego libre: aplica cambios</h2>
+  <div class="acciones">
+    <div class="panel">
+      <h3>Insertar una interrupción</h3>
+      <div class="fila">
+        <label>Nombre</label><input id="intNombre" value="Corregir Bugs en módulo de Usuarios" style="width:260px">
+      </div>
+      <div class="fila">
+        <label>Horas</label><input type="number" id="intHoras" value="6" min="1">
+        <label>Responsable</label><select id="intResp"></select>
+        <label>Fecha</label><input type="date" id="intFecha" value="2026-12-15">
+      </div>
+      <button id="btnInterrupcion">Insertar interrupción</button>
+    </div>
+    <div class="panel">
+      <h3>Cambiar la estimación</h3>
+      <div class="fila"><label>Tarea</label><select id="estTarea"></select></div>
+      <div class="fila"><label>Nuevas horas</label><input type="number" id="estHoras" value="18" min="1"></div>
+      <button id="btnEstimacion">Cambiar estimación</button>
+    </div>
+    <div class="panel">
+      <h3>Cambiar la prioridad</h3>
+      <div class="fila"><label>Tarea</label><select id="priTarea"></select></div>
+      <div class="fila"><label>Poner antes de</label><select id="priAntes"></select></div>
+      <button id="btnPrioridad">Mover en la prioridad</button>
+    </div>
+    <div class="panel">
+      <h3>Reasignar el responsable</h3>
+      <div class="fila"><label>Tarea</label><select id="reaTarea"></select></div>
+      <div class="fila"><label>Nuevo responsable</label><select id="reaResp"></select></div>
+      <button id="btnReasignar">Reasignar</button>
+    </div>
+  </div>
+</main>
+
+<!-- ============================================================
+     MÓDULO PURO: el motor. Sin DOM. Es lo que se lleva al código real.
+     ============================================================ -->
+<script>
+const Motor = (() => {
+  // Fechas como texto 'AAAA-MM-DD', calculadas en UTC para no depender de la zona horaria.
+  const aFecha = (s) => new Date(s + 'T00:00:00Z');
+  const aTexto = (d) => d.toISOString().slice(0, 10);
+  const sumarDias = (s, n) => { const d = aFecha(s); d.setUTCDate(d.getUTCDate() + n); return aTexto(d); };
+
+  function esDiaLaborable(fecha, calendario) {
+    const dia = aFecha(fecha).getUTCDay();
+    return dia !== 0 && dia !== 6 && !calendario.feriados.includes(fecha);
+  }
+  function siguienteDiaLaborable(fecha, calendario) {
+    let f = fecha;
+    while (!esDiaLaborable(f, calendario)) f = sumarDias(f, 1);
+    return f;
+  }
+
+  // Reparto equitativo (provisional): bloques contiguos según la prioridad,
+  // cortando donde el acumulado queda más cerca de k·total/n.
+  function repartoEquitativo(tareas, participantes) {
+    const total = tareas.reduce((s, t) => s + t.estimacion, 0);
+    const n = participantes.length;
+    const resultado = {};
+    let acumulado = 0, p = 0;
+    tareas.forEach((t, i) => {
+      const meta = (p + 1) * total / n;
+      if (p < n - 1 && acumulado > 0 &&
+          Math.abs(acumulado - meta) < Math.abs(acumulado + t.estimacion - meta)) p++;
+      resultado[t.id] = participantes[p];
+      acumulado += t.estimacion;
+    });
+    return resultado;
+  }
+
+  // Valida un cambio contra el estado; devuelve un texto de error o null.
+  function validarCambio(estado, cambio) {
+    if (cambio.tipo === 'interrupcion') {
+      if (!esDiaLaborable(cambio.fecha, estado.calendario)) return 'La fecha ' + cambio.fecha + ' no es un día laborable: una interrupción no puede caer en fin de semana ni en feriado.';
+      if (!(cambio.horas > 0)) return 'Una interrupción necesita horas.';
+    }
+    if (cambio.tipo === 'estimacion' && !(cambio.horas > 0)) return 'La estimación debe ser mayor que cero.';
+    return null;
+  }
+
+  // Aplica una lista de cambios a las tareas (sin mutar la entrada).
+  function aplicarCambios(tareas, cambios) {
+    let lista = tareas.map(t => ({ ...t }));
+    for (const c of cambios) {
+      if (c.tipo === 'interrupcion') {
+        const id = Math.max(...lista.map(t => t.id)) + 1;
+        lista.push({ id, nombre: c.nombre, proyecto: c.proyecto, estimacion: c.horas, responsable: c.responsable, fechaFija: c.fecha });
+      } else if (c.tipo === 'estimacion') {
+        lista.find(t => t.id === c.tarea).estimacion = c.horas;
+      } else if (c.tipo === 'reasignar') {
+        lista.find(t => t.id === c.tarea).responsable = c.responsable;
+      } else if (c.tipo === 'prioridad') {
+        const movible = lista.filter(t => !t.fechaFija);
+        const fijas = lista.filter(t => t.fechaFija);
+        const i = movible.findIndex(t => t.id === c.tarea);
+        const [t] = movible.splice(i, 1);
+        const j = c.antesDe == null ? movible.length : movible.findIndex(x => x.id === c.antesDe);
+        movible.splice(j, 0, t);
+        lista = [...movible, ...fijas];
+      }
+    }
+    return lista;
+  }
+
+  // El cálculo: de tareas + calendario a fechas por tarea.
+  // El orden de la lista (sin las de fecha fija) ES la prioridad.
+  function calcular(tareas, calendario) {
+    const uso = {};                      // uso[responsable][fecha] = horas ocupadas
+    const usar = (r, f, h) => { uso[r] ??= {}; uso[r][f] = (uso[r][f] || 0) + h; };
+    const libres = (r, f) => calendario.horasDisponibles - ((uso[r] || {})[f] || 0);
+    const resultado = {};
+
+    // 1) Las interrupciones ocupan primero su fecha fija.
+    for (const t of tareas.filter(t => t.fechaFija).sort((a, b) => a.fechaFija.localeCompare(b.fechaFija))) {
+      let faltan = t.estimacion, f = siguienteDiaLaborable(t.fechaFija, calendario);
+      const tramos = [];
+      while (faltan > 0) {
+        const h = Math.min(faltan, libres(t.responsable, f));
+        if (h > 0) { usar(t.responsable, f, h); tramos.push({ fecha: f, horas: h }); faltan -= h; }
+        if (faltan > 0) f = siguienteDiaLaborable(sumarDias(f, 1), calendario);
+      }
+      resultado[t.id] = { tramos, sobrantes: libres(t.responsable, f) };
+    }
+
+    // 2) Cada responsable trabaja sus tareas en orden de prioridad desde el kick-off,
+    //    rellenando las horas que dejan libres las interrupciones.
+    const cursor = {};
+    for (const t of tareas.filter(t => !t.fechaFija)) {
+      const r = t.responsable;
+      let f = siguienteDiaLaborable(cursor[r] || calendario.kickoff[t.proyecto], calendario);
+      let faltan = t.estimacion;
+      const tramos = [];
+      while (faltan > 0) {
+        const h = Math.min(faltan, libres(r, f));
+        if (h > 0) { usar(r, f, h); tramos.push({ fecha: f, horas: h }); faltan -= h; }
+        if (faltan > 0) f = siguienteDiaLaborable(sumarDias(f, 1), calendario);
+      }
+      const sobrantes = libres(r, f);
+      resultado[t.id] = { tramos, sobrantes };
+      cursor[r] = sobrantes > 0 ? f : sumarDias(f, 1);
+    }
+
+    // 3) Inicio, fin y pausas de cada tarea.
+    for (const t of tareas) {
+      const res = resultado[t.id];
+      res.inicio = res.tramos[0].fecha;
+      res.fin = res.tramos[res.tramos.length - 1].fecha;
+      res.pausas = [];
+      for (let i = 1; i < res.tramos.length; i++) {
+        let f = siguienteDiaLaborable(sumarDias(res.tramos[i - 1].fecha, 1), calendario);
+        while (f < res.tramos[i].fecha) { res.pausas.push(f); f = siguienteDiaLaborable(sumarDias(f, 1), calendario); }
+      }
+    }
+    return { fechas: resultado, uso };
+  }
+
+  return { calcular, aplicarCambios, validarCambio, repartoEquitativo, esDiaLaborable, siguienteDiaLaborable, sumarDias };
+})();
+</script>
+
+<!-- ============================================================
+     DATOS DE EJEMPLO: Feature Clone y la hoja de Roberto
+     ============================================================ -->
+<script>
+const CALENDARIO = {
+  horasDisponibles: 6,
+  feriados: ['2026-12-25', '2027-01-01'],
+  kickoff: { 'Feature Clone': '2026-12-07', 'Mantenimiento': '2026-12-07' },
+};
+const EMPLEADOS = ['Cortes', 'Dennise', 'Luis Felipe'];
+const PARTICIPANTES = ['Cortes', 'Dennise'];
+
+const TAREAS_SIN_RESPONSABLE = [
+  [1, 'Clonar Clasificaciones (Oleada 5)', 12], [2, 'Clonar Plantillas (Oleada 5)', 12],
+  [3, 'Clonar Rest Flujos (Oleada 5)', 12], [4, 'Clonar Rest Endpoints (Oleada 5)', 12],
+  [5, 'Clonar Integraciones: Mapas (Oleada 5)', 12], [6, 'Clonar Acciones (Oleada 4)', 10],
+  [7, 'Clonar Reglas de transición (Oleada 4)', 10], [8, 'Clonar Lista de usuarios (Oleada 4)', 10],
+  [9, 'Clonar Lista de grupos (Oleada 4)', 10], [10, 'Clonar Tableros (Oleada 4)', 10],
+  [11, 'Clonar Roles (Oleada 4)', 10], [12, 'Clonar Configuración global (Oleada 4)', 10],
+  [13, 'Clonar Listas personalizadas (Oleada 4)', 10], [14, 'Clonar Espacios de trabajo (Oleada 4)', 10],
+  [15, 'Clonar Estados (Oleada 3)', 6], [16, 'Clonar ANS (Oleada 3)', 6],
+  [17, 'Clonar Actualización de modelo (Oleada 3)', 6], [18, 'Clonar Banners (Oleada 3)', 6],
+  [19, 'Clonar Rest Funciones (Oleada 3)', 6], [20, 'Clonar Configuración de automatización (Oleada 3)', 6],
+  [21, 'Clonar Conexiones permitidas (Oleada 3)', 6], [22, 'Clonar OneScript (Oleada 3)', 6],
+  [23, 'Clonar Auxiliares: Esquemas (Oleada 3)', 6],
+].map(([id, nombre, estimacion]) => ({ id, nombre, proyecto: 'Feature Clone', estimacion }));
+
+// Lo que escribió Roberto en la hoja: [inicio, fin, horas sobrantes]
+const d = (dm) => { const [dd, mm] = dm.split('/'); return (mm === '01' ? '2027' : '2026') + '-' + mm + '-' + dd.padStart(2, '0'); };
+const HOJA_PLAN = {
+  1: ['7/12', '8/12', 0], 2: ['9/12', '10/12', 0], 3: ['11/12', '14/12', 0], 4: ['15/12', '16/12', 0],
+  5: ['17/12', '18/12', 0], 6: ['21/12', '22/12', 2], 7: ['22/12', '24/12', 4], 8: ['24/12', '28/12', 0],
+  9: ['29/12', '30/12', 2], 10: ['7/12', '8/12', 2], 11: ['8/12', '10/12', 4], 12: ['10/12', '11/12', 0],
+  13: ['14/12', '15/12', 2], 14: ['15/12', '17/12', 4], 15: ['18/12', '18/12', 2], 16: ['21/12', '21/12', 2],
+  17: ['22/12', '22/12', 2], 18: ['23/12', '23/12', 2], 19: ['24/12', '24/12', 2], 20: ['28/12', '28/12', 2],
+  21: ['29/12', '29/12', 2], 22: ['30/12', '30/12', 2], 23: ['31/12', '31/12', 2],
+};
+const HOJA_PROYECCION_T24 = {
+  4: ['16/12', '17/12', 0], 5: ['18/12', '21/12', 0], 6: ['22/12', '23/12', 2], 7: ['23/12', '24/12', 4],
+  8: ['28/12', '29/12', 0], 9: ['29/12', '30/12', 2], 24: ['15/12', '15/12', 0],
+};
+const INTERRUPCION_T24 = { tipo: 'interrupcion', nombre: 'Corregir Bugs en módulo de Usuarios', proyecto: 'Mantenimiento', horas: 6, responsable: 'Cortes', fecha: '2026-12-15' };
+</script>
+
+<!-- ============================================================
+     PÁGINA: capa delgada sobre el motor. Desechable.
+     ============================================================ -->
+<script>
+const $ = (id) => document.getElementById(id);
+const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const fmt = (s) => { if (!s) return ''; const [a, m, dd] = s.split('-'); const dia = DIAS[new Date(s + 'T00:00:00Z').getUTCDay()]; return `${dia} ${+dd}/${+m}`; };
+
+function planInicial() {
+  const reparto = Motor.repartoEquitativo(TAREAS_SIN_RESPONSABLE, PARTICIPANTES);
+  return TAREAS_SIN_RESPONSABLE.map(t => ({ ...t, responsable: reparto[t.id] }));
+}
+
+let estado;
+function reiniciar() {
+  estado = { calendario: CALENDARIO, plan: planInicial(), lineaBase: null, cambios: [], ultimo: 'Plan inicial: las 23 tareas de Feature Clone repartidas entre Cortes y Dennise.', error: null };
+}
+
+function describirCambio(c, tareas) {
+  const nom = (id) => `tarea ${id}`;
+  if (c.tipo === 'interrupcion') return `Interrupción "${c.nombre}" (${c.proyecto}), ${c.horas} h, ${c.responsable}, ${fmt(c.fecha)}`;
+  if (c.tipo === 'estimacion') return `La ${nom(c.tarea)} pasa a ${c.horas} h`;
+  if (c.tipo === 'reasignar') return `La ${nom(c.tarea)} pasa a ${c.responsable}`;
+  if (c.tipo === 'prioridad') return `La ${nom(c.tarea)} se mueve ${c.antesDe == null ? 'al final' : 'antes de la ' + nom(c.antesDe)}`;
+}
+
+function aplicar(cambio) {
+  const err = Motor.validarCambio(estado, cambio);
+  if (err) { estado.error = err; estado.ultimo = null; render(); return; }
+  estado.error = null;
+  estado.cambios.push(cambio);
+  estado.ultimo = 'Cambio añadido a la proyección: ' + describirCambio(cambio) + '. Las filas en amarillo cambiaron de fecha.';
+  render();
+}
+function aceptar() {
+  if (!estado.cambios.length) return;
+  estado.lineaBase = estado.plan;
+  estado.plan = Motor.aplicarCambios(estado.plan, estado.cambios);
+  estado.cambios = [];
+  estado.error = null;
+  estado.ultimo = 'Proyección aceptada: ahora es el plan vigente y el plan anterior quedó como línea base.';
+  render();
+}
+function descartar() {
+  estado.cambios = []; estado.error = null;
+  estado.ultimo = 'Cambios descartados: la proyección vuelve a ser igual al plan.';
+  render();
+}
+
+const igual = (a, b) => a.inicio === b.inicio && a.fin === b.fin && a.sobrantes === b.sobrantes;
+const deHoja = ([i, f, s]) => ({ inicio: d(i), fin: d(f), sobrantes: s });
+function mismoQueT24(cambios) {
+  if (cambios.length !== 1) return false;
+  const c = cambios[0];
+  return c.tipo === 'interrupcion' && c.responsable === 'Cortes' && c.fecha === '2026-12-15' && c.horas === 6;
+}
+
+function render() {
+  const cal = estado.calendario;
+  const plan = Motor.calcular(estado.plan, cal);
+  const tareasProy = Motor.aplicarCambios(estado.plan, estado.cambios);
+  const proy = Motor.calcular(tareasProy, cal);
+  const hayCambios = estado.cambios.length > 0;
+  const esT24 = mismoQueT24(estado.cambios) && !estado.lineaBase;
+  const esPlanHoja = !estado.lineaBase;
+
+  $('ultimo').innerHTML = (estado.error ? `<div class="error">${estado.error}</div>` : '') + (estado.ultimo ? `<div class="ultimo">${estado.ultimo}</div>` : '');
+  $('cambios').innerHTML = hayCambios
+    ? '<ol class="cambios">' + estado.cambios.map(c => `<li>${describirCambio(c)}</li>`).join('') + '</ol>'
+    : '<p class="suave">Ninguno: la proyección es igual al plan.</p>';
+  $('btnAceptar').disabled = !hayCambios;
+  $('btnDescartar').disabled = !hayCambios;
+  $('lineaBase').textContent = estado.lineaBase ? 'Hay una línea base guardada (el plan antes del último cambio aceptado).' : '';
+
+  // Tabla principal
+  const ordenProy = tareasProy.filter(t => !t.fechaFija).concat(tareasProy.filter(t => t.fechaFija));
+  let h = `<table><tr><th>Prior.</th><th>#</th><th>Tarea</th><th>Proyecto</th><th>Responsable</th><th class="num">Est.</th>
+    <th class="grupo">Plan inicio</th><th>Plan fin</th><th class="num">Sobran</th>
+    <th class="grupo">Proyección inicio</th><th>Proyección fin</th><th class="num">Sobran</th><th>Pausas</th>
+    ${esPlanHoja ? '<th class="grupo">Hoja (plan)</th>' : ''}${esT24 ? '<th>Hoja (proyección)</th>' : ''}</tr>`;
+  let prioridad = 0;
+  for (const t of ordenProy) {
+    const p = plan.fechas[t.id], q = proy.fechas[t.id];
+    const tPlan = estado.plan.find(x => x.id === t.id);
+    const cambio = !p || !igual(p, q) || (tPlan && (tPlan.responsable !== t.responsable || tPlan.estimacion !== t.estimacion));
+    const celdaHoja = (hoja, motor) => {
+      if (!hoja) return '<td class="grupo"></td>';
+      const hh = deHoja(hoja);
+      const ok = igual(hh, motor);
+      return `<td class="grupo">${fmt(hh.inicio)} → ${fmt(hh.fin)}${hh.sobrantes ? ' · ' + hh.sobrantes + ' h' : ''} <span class="${ok ? 'ok' : 'ko'}">${ok ? '✓' : '✗'}</span></td>`;
+    };
+    h += `<tr class="${cambio && hayCambios ? 'cambio' : ''} ${t.fechaFija ? 'interrupcion' : ''}">
+      <td class="num">${t.fechaFija ? 'fija' : ++prioridad}</td><td class="num">${t.id}</td><td>${t.nombre}</td><td>${t.proyecto}</td><td>${t.responsable}</td><td class="num">${t.estimacion}</td>
+      <td class="grupo">${p ? fmt(p.inicio) : '—'}</td><td>${p ? fmt(p.fin) : '—'}</td><td class="num">${p && p.sobrantes ? p.sobrantes + ' h' : ''}</td>
+      <td class="grupo">${fmt(q.inicio)}</td><td>${fmt(q.fin)}</td><td class="num">${q.sobrantes ? q.sobrantes + ' h' : ''}</td>
+      <td>${q.pausas.length ? 'en pausa ' + q.pausas.map(fmt).join(', ') : ''}</td>
+      ${esPlanHoja ? (p ? celdaHoja(HOJA_PLAN[t.id], p) : '<td class="grupo"></td>') : ''}
+      ${esT24 ? (HOJA_PROYECCION_T24[t.id] ? celdaHoja(HOJA_PROYECCION_T24[t.id], q) : '<td class="grupo suave">sin dato</td>') : ''}
+    </tr>`;
+  }
+  $('tabla').innerHTML = h + '</table>';
+
+  // Comparación con la hoja
+  let c = '';
+  if (esPlanHoja) {
+    const difs = Object.keys(HOJA_PLAN).filter(id => !igual(deHoja(HOJA_PLAN[id]), plan.fechas[id]));
+    c += `<p><b>Plan:</b> el motor coincide con la hoja en ${23 - difs.length} de 23 tareas.</p>`;
+    if (difs.length) c += '<ul class="difs">' + difs.map(id => { const hh = deHoja(HOJA_PLAN[id]), m = plan.fechas[id];
+      return `<li>Tarea ${id}: hoja ${fmt(hh.inicio)} → ${fmt(hh.fin)}, sobran ${hh.sobrantes} h · motor ${fmt(m.inicio)} → ${fmt(m.fin)}, sobran ${m.sobrantes} h</li>`; }).join('') + '</ul>';
+  }
+  if (esT24) {
+    const difs = Object.keys(HOJA_PROYECCION_T24).filter(id => !igual(deHoja(HOJA_PROYECCION_T24[id]), proy.fechas[id]));
+    c += `<p><b>Proyección con la tarea 24:</b> el motor coincide con la hoja en ${7 - difs.length} de 7 filas que la hoja reproyecta.</p>`;
+    if (difs.length) c += '<ul class="difs">' + difs.map(id => { const hh = deHoja(HOJA_PROYECCION_T24[id]), m = proy.fechas[id];
+      return `<li>Tarea ${id}: hoja ${fmt(hh.inicio)} → ${fmt(hh.fin)}, sobran ${hh.sobrantes} h · motor ${fmt(m.inicio)} → ${fmt(m.fin)}, sobran ${m.sobrantes} h</li>`; }).join('') + '</ul>';
+  }
+  if (!c) c = '<p class="suave">La hoja solo tiene el plan inicial y la proyección de la tarea 24 el 15/12, así que aquí no hay contra qué comparar.</p>';
+  $('comparacion').innerHTML = c;
+
+  // Calendario día por día
+  const ultimoDia = Object.values(proy.fechas).map(x => x.fin).sort().pop();
+  const dias = [];
+  for (let f = '2026-12-07'; f <= ultimoDia; f = Motor.sumarDias(f, 1)) {
+    const dia = new Date(f + 'T00:00:00Z').getUTCDay();
+    if (dia !== 0 && dia !== 6) dias.push(f);
+  }
+  const responsables = [...new Set(tareasProy.map(t => t.responsable))];
+  let k = '<table><tr><th></th>' + dias.map(f => `<th>${fmt(f)}</th>`).join('') + '</tr>';
+  for (const r of responsables) {
+    k += `<tr><th>${r}</th>`;
+    for (const f of dias) {
+      if (!Motor.esDiaLaborable(f, cal)) { k += '<td class="libre">feriado</td>'; continue; }
+      const segs = tareasProy.filter(t => t.responsable === r).flatMap(t => proy.fechas[t.id].tramos.filter(x => x.fecha === f).map(x => ({ t, h: x.horas })));
+      const usadas = segs.reduce((s, x) => s + x.h, 0);
+      k += '<td>' + segs.map(({ t, h }) => {
+        const antes = plan.fechas[t.id] && plan.fechas[t.id].tramos.some(x => x.fecha === f && x.horas === h);
+        return `<span class="seg ${t.fechaFija ? 'int' : ''} ${hayCambios && !antes ? 'mov' : ''}">T${t.id}·${h}h</span>`;
+      }).join('') + (usadas < cal.horasDisponibles ? `<span class="sobra">libre ${cal.horasDisponibles - usadas} h</span>` : '') + '</td>';
+    }
+    k += '</tr>';
+  }
+  $('calendario').innerHTML = k + '</table><p class="suave">Naranja: interrupción. Recuadro amarillo: horas que cambiaron respecto al plan.</p>';
+
+  // Selectores del juego libre
+  const opcionesTareas = (sel, incluirFinal) => {
+    const val = $(sel).value;
+    $(sel).innerHTML = estado.plan.filter(t => !t.fechaFija || sel !== 'priTarea').map(t => `<option value="${t.id}">${t.id} · ${t.nombre}</option>`).join('') + (incluirFinal ? '<option value="">(al final)</option>' : '');
+    if (val !== undefined && [...$(sel).options].some(o => o.value === val)) $(sel).value = val;
+  };
+  opcionesTareas('estTarea'); opcionesTareas('priTarea'); opcionesTareas('reaTarea');
+  { const val = $('priAntes').value; $('priAntes').innerHTML = estado.plan.filter(t => !t.fechaFija).map(t => `<option value="${t.id}">${t.id} · ${t.nombre}</option>`).join('') + '<option value="">(al final)</option>'; if ([...$('priAntes').options].some(o => o.value === val)) $('priAntes').value = val; }
+  for (const sel of ['intResp', 'reaResp']) { const val = $(sel).value; $(sel).innerHTML = EMPLEADOS.map(e => `<option>${e}</option>`).join(''); if (val) $(sel).value = val; }
+}
+
+// Juego libre
+$('btnInterrupcion').onclick = () => aplicar({ tipo: 'interrupcion', nombre: $('intNombre').value, proyecto: 'Mantenimiento', horas: +$('intHoras').value, responsable: $('intResp').value, fecha: $('intFecha').value });
+$('btnEstimacion').onclick = () => aplicar({ tipo: 'estimacion', tarea: +$('estTarea').value, horas: +$('estHoras').value });
+$('btnPrioridad').onclick = () => aplicar({ tipo: 'prioridad', tarea: +$('priTarea').value, antesDe: $('priAntes').value === '' ? null : +$('priAntes').value });
+$('btnReasignar').onclick = () => aplicar({ tipo: 'reasignar', tarea: +$('reaTarea').value, responsable: $('reaResp').value });
+$('btnAceptar').onclick = aceptar;
+$('btnDescartar').onclick = descartar;
+$('btnReiniciar').onclick = () => { reiniciar(); render(); };
+
+// Recorridos guiados
+const RECORRIDOS = [
+  { titulo: '1. El plan de la hoja',
+    texto: 'Parte de las 23 tareas sin responsable. El motor hace el reparto equitativo y calcula las fechas. Compara con la columna "Hoja (plan)".',
+    mira: 'Cortes recibe las tareas 1 a 9 (100 h) y Dennise las 10 a 23 (104 h), como en la hoja. Las fechas de Cortes coinciden en todo. En Dennise el motor difiere desde la tarea 15: la hoja deja de aprovechar las horas sobrantes (el error manual ya conocido). ¿El cálculo del motor es el que esperas? Fíjate que Dennise termina igual el 31/12, con 4 h libres en vez de 2.',
+    pasos: [{ etiqueta: 'Calcular el plan desde el kick-off', accion: () => { reiniciar(); render(); } }] },
+  { titulo: '2. Interrupción tarea 24 el 15/12',
+    texto: 'Cortes recibe la tarea 24 (Mantenimiento, 6 h) el martes 15/12, justo cuando iba a empezar la tarea 4.',
+    mira: 'El 15/12 queda completo para la tarea 24; la 4 arranca el 16/12 y todo Cortes se corre un día. Compara con "Hoja (proyección)": coinciden la 24 y las tareas 4, 5, 6 y 8. La 7 no: empieza el 23/12 con 2 h, hace 6 h el 24/12 y le faltan 2 h, así que termina el 28/12 (la hoja dice 24/12). Y la 9 va del 30/12 al 31/12, no del 29 al 30. Son los dos errores manuales que ya habíamos visto en la hoja. Cortes termina el 31/12 en vez del 30/12; Dennise no se mueve.',
+    pasos: [
+      { etiqueta: 'Partir del plan de la hoja', accion: () => { reiniciar(); render(); } },
+      { etiqueta: 'Insertar la tarea 24 el 15/12 para Cortes', accion: () => aplicar({ ...INTERRUPCION_T24 }) },
+    ] },
+  { titulo: '3. Interrupción a mitad de tarea',
+    texto: 'La misma tarea 24, pero el miércoles 16/12, cuando la tarea 4 (12 h, del 15 al 16) ya lleva un día.',
+    mira: 'La tarea 4 trabaja 6 h el 15/12, queda "en pausa" el 16/12 y termina el 17/12. Desde ahí, el resto de Cortes queda exactamente igual que en el recorrido 2: lo que importa es cuántas horas se insertan, no si caen a mitad de tarea. ¿Así esperas ver una tarea pausada: un solo rango 15→17 con la pausa anotada, o partida en dos tramos?',
+    pasos: [
+      { etiqueta: 'Partir del plan de la hoja', accion: () => { reiniciar(); render(); } },
+      { etiqueta: 'Insertar la tarea 24 el 16/12 para Cortes', accion: () => aplicar({ ...INTERRUPCION_T24, fecha: '2026-12-16' }) },
+    ] },
+  { titulo: '4. Interrupción de medio día',
+    texto: 'Una interrupción de 3 h el 16/12 para Cortes. Caso que la hoja no tiene: la interrupción no llena el día.',
+    mira: 'El 16/12 Cortes hace 3 h de la tarea 24 y 3 h de la tarea 4; la 4 termina el 17/12 con 3 h sobrantes, y la 5 empieza ese mismo día. Todo Cortes se corre medio día. ¿El orden dentro del día importa (primero la interrupción y luego la tarea, o al revés)? El motor no lo modela: solo cuenta horas por día.',
+    pasos: [
+      { etiqueta: 'Partir del plan de la hoja', accion: () => { reiniciar(); render(); } },
+      { etiqueta: 'Insertar 3 h de interrupción el 16/12', accion: () => aplicar({ ...INTERRUPCION_T24, nombre: 'Soporte urgente', horas: 3, fecha: '2026-12-16' }) },
+    ] },
+  { titulo: '5. Una tarea se alarga',
+    texto: 'La tarea 2 de Cortes pasa de 12 h a 18 h.',
+    mira: 'La tarea 2 termina un día después y todas las siguientes de Cortes se corren 6 h, es decir, un día laborable, saltando el feriado del 25/12. Cortes termina el 31/12 en vez del 30/12. Dennise no cambia: el motor no rebalancea solo (eso lo propondría el reequilibrio).',
+    pasos: [
+      { etiqueta: 'Partir del plan de la hoja', accion: () => { reiniciar(); render(); } },
+      { etiqueta: 'Cambiar la estimación de la tarea 2 a 18 h', accion: () => aplicar({ tipo: 'estimacion', tarea: 2, horas: 18 }) },
+    ] },
+  { titulo: '6. Reasignar a mitad de lista',
+    texto: 'La tarea 9 (la última de Cortes) pasa a Dennise. Caso difícil: ¿dónde entra en la cola de Dennise?',
+    mira: 'Con la regla actual (orden por número de prioridad), la tarea 9 se mete antes que todas las de Dennise: empieza el 07/12 y empuja sus 14 tareas 10 h: Dennise pasa de terminar el 31/12 a terminar el lunes 04/01, saltando el feriado del 01/01. ¿Es lo que esperas, o una tarea reasignada debería ir al final de la cola del nuevo responsable? Esta duda alimenta los tickets de orden de tareas y de reequilibrio.',
+    pasos: [
+      { etiqueta: 'Partir del plan de la hoja', accion: () => { reiniciar(); render(); } },
+      { etiqueta: 'Reasignar la tarea 9 a Dennise', accion: () => aplicar({ tipo: 'reasignar', tarea: 9, responsable: 'Dennise' }) },
+    ] },
+  { titulo: '7. Cambios que se suman y se aceptan',
+    texto: 'Varios cambios en la misma proyección, luego aceptarla.',
+    mira: 'Cada cambio se acumula sobre los anteriores. Al aceptar, la proyección pasa a ser el plan y el anterior queda como línea base; la tabla deja de compararse con la hoja.',
+    pasos: [
+      { etiqueta: 'Partir del plan de la hoja', accion: () => { reiniciar(); render(); } },
+      { etiqueta: 'Insertar la tarea 24 el 15/12', accion: () => aplicar({ ...INTERRUPCION_T24 }) },
+      { etiqueta: 'Subir la tarea 9 antes de la 4', accion: () => aplicar({ tipo: 'prioridad', tarea: 9, antesDe: 4 }) },
+      { etiqueta: 'Aceptar la proyección', accion: () => aceptar() },
+    ] },
+  { titulo: '8. Algo que no debería poder pasar',
+    texto: 'Intentar poner una interrupción el 25/12 (feriado).',
+    mira: 'El motor la rechaza: una interrupción con fecha fija tiene que caer en un día laborable. ¿Así debe ser, o debería moverse sola al siguiente día laborable?',
+    pasos: [
+      { etiqueta: 'Partir del plan de la hoja', accion: () => { reiniciar(); render(); } },
+      { etiqueta: 'Insertar una interrupción el 25/12', accion: () => aplicar({ ...INTERRUPCION_T24, fecha: '2026-12-25' }) },
+    ] },
+];
+
+let recorridoActivo = 0, pasoActual = 0;
+function renderRecorrido() {
+  $('tabs').innerHTML = RECORRIDOS.map((r, i) => `<button class="${i === recorridoActivo ? 'activa' : ''}" data-i="${i}">${r.titulo}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => { recorridoActivo = +b.dataset.i; pasoActual = 0; reiniciar(); render(); renderRecorrido(); });
+  const r = RECORRIDOS[recorridoActivo];
+  $('recorrido').innerHTML = `<p>${r.texto}</p><div class="pasos">${r.pasos.map((p, i) =>
+    `<button data-i="${i}" class="${i < pasoActual ? 'hecho' : i === pasoActual ? 'primario' : ''}" ${i > pasoActual ? 'disabled' : ''}>${p.etiqueta}</button>`).join('')}</div>
+    ${pasoActual >= r.pasos.length ? `<div class="mira"><b>Qué mirar.</b> ${r.mira}</div>` : ''}`;
+  $('recorrido').querySelectorAll('.pasos button').forEach(b => b.onclick = () => {
+    const i = +b.dataset.i; if (i !== pasoActual) return;
+    r.pasos[i].accion(); pasoActual++; renderRecorrido();
+  });
+}
+
+reiniciar();
+render();
+renderRecorrido();
+</script>
+</body>
+</html>
