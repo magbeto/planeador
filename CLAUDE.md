@@ -15,3 +15,7 @@ Se usan las cinco etiquetas canónicas por defecto (`needs-triage`, `needs-info`
 ### Domain docs
 
 Single-context: un `GLOSSARY.md` y `docs/adr/` en la raíz del repo. See `docs/agents/domain.md`.
+
+## Atribución
+
+No agregues líneas de co-autoría (`Co-Authored-By:` ni similares) ni menciones de autoría de Claude en los commits, en las descripciones de PR ni en la documentación.
